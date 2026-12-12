@@ -87,6 +87,11 @@ fetch() {
     printf '%s\n' r8367-cd2addbfd > version
     printf '%s\n' 1796282445 > version.date
     printf 'src-link packages %s/packages\nsrc-link luci %s/luci\n' "$base" "$base" > feeds.conf
+    # Argon 3 ships its own settings UI and argon-config translations.
+    # Retire both older feed recipes before indexing, even if the old app is disabled.
+    mkdir -p "$base/unused-recipes"
+    mv "$base/luci/applications/luci-app-argon-config" "$base/unused-recipes/"
+    mv "$base/luci/themes/luci-theme-argon" "$base/unused-recipes/"
     # Install the pinned app and theme without the rest of their repositories.
     oc=package/custom/luci-app-openclash
     mkdir -p "$oc" package/custom/luci-theme-argon
@@ -116,6 +121,15 @@ configure() {
     fi
     cp "$repo/ax6000.config" .config
     make defconfig
+    # Catch a duplicate translation or dependency on the legacy app before make world.
+    awk '
+        /^Package: / { active = ($2 == "luci-i18n-argon-config-zh-cn"); count += active }
+        active && /^Depends: / {
+            print "Argon zh-cn " $0
+            if (/luci-theme-argon/ && !/luci-app-argon-config/) valid++
+        }
+        END { exit !(count == 1 && valid == 1) }
+    ' tmp/.packageinfo || die 'Expected one Argon Chinese translation provided by the integrated theme'
     ./scripts/diffconfig.sh > "$base/resolved.diffconfig"
     grep -Fxq 'CONFIG_TARGET_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000=y' .config || die 'Missing non-stock device'
     if grep -q '^CONFIG_TARGET_mediatek_filogic_DEVICE_.*-stock=y' .config; then die 'Unexpected stock target'; fi
@@ -143,6 +157,7 @@ compile() {
     if ! make -j"$jobs" world; then
         echo '::warning::Retrying failed make serially to capture the first blocking error'
         if ! make -j1 world V=s > "$base/retry.log" 2>&1; then
+            grep -Ei 'pkg_hash_check_unresolved|cannot install package|cannot satisfy|collected errors:|fatal error:' "$base/retry.log" | tail -40 || true
             tail -150 "$base/retry.log"
             die 'Compilation failed'
         fi
@@ -210,8 +225,8 @@ PY
     cat SHA256SUMS
 }
 
-required='luci-app-openclash luci-app-ddns ddns-scripts ddns-scripts-cloudflare haproxy kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware wpad-openssl kmod-tun kmod-inet-diag kmod-nft-tproxy firewall4 dnsmasq-full ppp-mod-pppoe odhcp6c ruby-yaml luci-theme-argon luci-app-package-manager'
-excluded='sing-box luci-app-ssr-plus luci-app-passwall mosdns frpc ddnsto softethervpn5-libs v2ray-geoip v2ray-geosite geoview uugamebooster kmod-oaf zerotier mwan3 dawn ttyd'
+required='luci-app-openclash luci-app-ddns ddns-scripts ddns-scripts-cloudflare haproxy kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware wpad-openssl kmod-tun kmod-inet-diag kmod-nft-tproxy firewall4 dnsmasq-full ppp-mod-pppoe odhcp6c ruby-yaml luci-theme-argon luci-i18n-argon-config-zh-cn luci-app-package-manager'
+excluded='luci-app-argon-config sing-box luci-app-ssr-plus luci-app-passwall mosdns frpc ddnsto softethervpn5-libs v2ray-geoip v2ray-geosite geoview uugamebooster kmod-oaf zerotier mwan3 dawn ttyd'
 case "${1:-}" in
     host|fetch|configure|download|compile|verify) "$1" ;;
     *) die 'Unknown build phase' ;;
