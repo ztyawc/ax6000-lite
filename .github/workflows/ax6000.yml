@@ -1,0 +1,45 @@
+name: AX6000 Lite
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ax6000-lite
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      TZ: UTC
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      DEBIAN_FRONTEND: noninteractive
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check runner and install build tools
+        run: bash scripts/build.sh host
+      - name: Fetch pinned sources, Lucky and Zashboard
+        run: bash scripts/build.sh fetch
+      - name: Resolve packages and check device
+        run: bash scripts/build.sh configure
+      - name: Download source packages
+        run: bash scripts/build.sh download
+      - name: Compile LEDE
+        run: bash scripts/build.sh compile
+      - name: Inspect rootfs, kernel, target and manifest
+        run: bash scripts/build.sh verify
+      - name: Upload verified build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ax6000-lite-${{ github.run_number }}-${{ github.run_attempt }}
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
