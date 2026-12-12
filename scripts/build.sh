@@ -96,6 +96,13 @@ fetch() {
     oc=package/custom/luci-app-openclash
     mkdir -p "$oc" package/custom/luci-theme-argon
     rsync -a "$base/OpenClash/luci-app-openclash/" "$oc/"
+    # This pinned app calls po2lmo in Build/Prepare without including luci.mk.
+    # Use the same build-host prerequisite as LuCI, even on a serial retry.
+    sed -i '/^PKG_NAME:=luci-app-openclash$/a PKG_BUILD_DEPENDS += luci-base/host' "$oc/Makefile"
+    grep -Fxq 'PKG_BUILD_DEPENDS += luci-base/host' "$oc/Makefile"
+    # Dwarves includes cmake.mk, so it must wait for the host CMake tool as well.
+    sed -i '/\/dwarves\/compile += .*\/elfutils\/compile$/s/$/ $(curdir)\/cmake\/compile/' tools/Makefile
+    grep -Fq '$(curdir)/dwarves/compile += $(curdir)/elfutils/compile $(curdir)/cmake/compile' tools/Makefile
     rsync -a --exclude='/.git/' --exclude='/.github/' --exclude='/compat/' "$base/argon/" package/custom/luci-theme-argon/
     ui="$oc/root/usr/share/openclash/ui"
     test -d "$ui/zashboard"
@@ -121,6 +128,11 @@ configure() {
     fi
     cp "$repo/ax6000.config" .config
     make defconfig
+    awk '
+        /^Source-Makefile: / { app = ($2 ~ /\/luci-app-openclash\/Makefile$/) }
+        app && /^Build-Depends: / && /luci-base\/host/ { print "OpenClash " $0; ready = 1 }
+        END { exit !ready }
+    ' tmp/.packageinfo || die 'OpenClash is missing the LuCI host translation tool dependency'
     # Catch a duplicate translation or dependency on the legacy app before make world.
     awk '
         /^Package: / { active = ($2 == "luci-i18n-argon-config-zh-cn"); count += active }
