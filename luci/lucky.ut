@@ -1,0 +1,70 @@
+{%
+	import { popen, readfile, stat } from 'fs';
+
+	http.header('Cache-Control', 'private, no-store');
+	http.header('Referrer-Policy', 'no-referrer');
+	const instances = ubus.call('service', 'list', { name: 'lucky' })?.lucky?.instances;
+	let running = false;
+	for (let name, instance in (instances ?? {}))
+		running ||= !!instance.running;
+	const enabled = !!stat('/etc/rc.d/S98lucky');
+	const lan = ubus.call('network.interface.lan', 'status', {})?.['ipv4-address']?.[0];
+	const peer = http.getenv('REMOTE_ADDR');
+
+	function on_lan() {
+		const src = iptoarr(peer), dst = iptoarr(lan?.address);
+		if (length(src) != 4 || length(dst) != 4 || !(lan.mask > 0 && lan.mask <= 32))
+			return false;
+		for (let i = 0; i < 4; i++) {
+			let n = max(0, min(8, lan.mask - 8 * i));
+			if ((src[i] >> (8 - n)) != (dst[i] >> (8 - n)))
+				return false;
+		}
+		// A site-specific admin filter may further restrict the permitted LAN client.
+		if (stat('/etc/lucky-admin.nft')) {
+			const guard = readfile('/etc/lucky-admin.nft') ?? '';
+			return index(guard, 'iifname "br-lan" ip saddr ' + peer + ' ether saddr ') >= 0;
+		}
+		return true;
+	}
+
+	const allowed = ctx.authuser == 'root' && !!ctx.authsession && !!lan && on_lan();
+	let link = null;
+	if (allowed && running) {
+		try {
+			const pipe = popen('cd /tmp && timeout 8 /usr/libexec/lucky/lucky -cd /etc/lucky -baseConfInfo 2>/dev/null', 'r');
+			const output = pipe.read('all');
+			const rc = pipe.close();
+			const info = rc == 0 ? json(output)?.BaseConfigure : null;
+			const port = int(info?.AdminWebListenPort);
+			const path = info?.SafeURL || '/';
+			if (port > 0 && port <= 65535 && match(path, /^\/[A-Za-z0-9_~.\/-]*$/))
+				link = 'http://' + lan.address + ':' + port + path;
+		}
+		catch (e) {
+			// Do not log configuration data or substitute an unverified URL.
+		}
+	}
+	include('header');
+%}
+<h2 name="content">Lucky</h2>
+<div class="cbi-map">
+	<div class="cbi-section">
+		<h3>服务状态</h3>
+		<div class="table">
+			<div class="tr"><div class="td">运行状态</div><div class="td"><strong>{{ running ? '运行中' : '已停止' }}</strong></div></div>
+			<div class="tr"><div class="td">开机启动</div><div class="td">{{ enabled ? '已启用' : '已禁用' }}</div></div>
+		</div>
+		{% if (link): %}
+			<p>在新标签页打开管理面板，使用原来的 Lucky 账号登录。</p>
+			<a class="cbi-button cbi-button-action" id="lucky-panel" href="{{ entityencode(link, true) }}" target="_blank" rel="noopener noreferrer">打开 Lucky 管理面板</a>
+		{% elif (!running): %}
+			<p>Lucky 已停止。请在「系统 → 启动项」中检查 lucky 服务。</p>
+		{% elif (!allowed): %}
+			<p>请用获准访问 Lucky 的局域网设备，通过路由器的内网 IPv4 地址登录管理后台。</p>
+		{% else %}
+			<p>暂时无法读取 Lucky 的管理入口。请检查 Lucky 的管理端口与安全入口，或使用原来的书签。</p>
+		{% endif %}
+	</div>
+</div>
+{% include('footer') %}

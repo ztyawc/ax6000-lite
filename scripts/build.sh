@@ -115,6 +115,8 @@ fetch() {
     install -Dm755 "$base/lucky" files/usr/libexec/lucky/lucky
     install -Dm644 "$base/LICENSE" files/usr/share/licenses/lucky/LICENSE
     install -Dm755 "$repo/scripts/lucky.init" files/etc/init.d/lucky
+    install -Dm644 "$repo/luci/lucky.json" files/usr/share/luci/menu.d/luci-app-lucky.json
+    install -Dm644 "$repo/luci/lucky.ut" files/usr/share/ucode/luci/template/lucky.ut
     install -Dm755 "$repo/scripts/steering.sh" files/usr/libexec/platform/packet-steering.sh
     install -Dm644 "$repo/scripts/wifi.hotplug" files/etc/hotplug.d/net/95-ax6000-wifi-steering
     mkdir -p files/etc/rc.d
@@ -218,6 +220,8 @@ PY
     local check="$base/inspect"
     echo "$LUCKY_EXE_SHA  $check/usr/libexec/lucky/lucky" | sha256sum -c -
     test -x "$check/etc/init.d/lucky"
+    unsquashfs -cat "$base/root.sqfs" usr/share/luci/menu.d/luci-app-lucky.json | cmp - "$repo/luci/lucky.json"
+    unsquashfs -cat "$base/root.sqfs" usr/share/ucode/luci/template/lucky.ut | cmp - "$repo/luci/lucky.ut"
     test -x "$check/usr/sbin/haproxy"
     test -x "$check/usr/libexec/platform/packet-steering.sh"
     test -s "$check/etc/hotplug.d/net/95-ax6000-wifi-steering"

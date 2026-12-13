@@ -1,0 +1,13 @@
+{
+	"admin/services/lucky": {
+		"title": "Lucky",
+		"order": 60,
+		"action": { "type": "template", "path": "lucky" },
+		"depends": {
+			"fs": {
+				"/usr/libexec/lucky/lucky": "executable",
+				"/etc/init.d/lucky": "executable"
+			}
+		}
+	}
+}
