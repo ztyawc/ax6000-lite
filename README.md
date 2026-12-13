@@ -12,6 +12,7 @@ The short-lived workflow artifact contains the sysupgrade image, checksums, reso
 
 ## Before use
 
+- The firmware includes the [OpenWrt 24.10 public release key](https://github.com/openwrt/keyring/blob/fbae29d730f81c892f52e0ff00fe867444aeeae6/usign/d310c6f2833e97f7) for signed feed updates. The LEDE kernel differs from the upstream release kernel. Use matching kernel modules from the same build and avoid blanket package upgrades.
 - The OpenClash core, subscription, account data, access policies and router credentials are deliberately absent. Supply them privately on the target.
 - Lucky is embedded. Its service waits for a nonempty local configuration directory at `/etc/lucky`. Check local startup and access restrictions before enabling any incoming network service.
 - DDNS and HAProxy are included without site-specific rules. Configure them privately. No public management or file-sharing route is configured here.

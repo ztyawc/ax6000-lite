@@ -109,6 +109,9 @@ fetch() {
     mv "$ui" "$base/upstream-ui"
     mkdir -p "$ui/zashboard"
     cp -a "$base/panel/dist/." "$ui/zashboard/"
+    # The configured feeds use the OpenWrt 24.10 release signature.
+    echo "$OPENWRT_2410_KEY_SHA  $repo/keys/d310c6f2833e97f7" | sha256sum -c -
+    install -Dm644 "$repo/keys/d310c6f2833e97f7" files/etc/opkg/keys/d310c6f2833e97f7
     install -Dm755 "$base/lucky" files/usr/libexec/lucky/lucky
     install -Dm644 "$base/LICENSE" files/usr/share/licenses/lucky/LICENSE
     install -Dm755 "$repo/scripts/lucky.init" files/etc/init.d/lucky
@@ -209,6 +212,8 @@ PY
     tar -xOf "$image" "$root_member" > "$base/root.sqfs"
     tar -xOf "$image" "$kernel_member" > "$base/kernel.bin"
     unsquashfs -s "$base/root.sqfs"
+    unsquashfs -cat "$base/root.sqfs" etc/opkg/keys/d310c6f2833e97f7 | cmp - "$repo/keys/d310c6f2833e97f7"
+    unsquashfs -cat "$base/root.sqfs" etc/opkg.conf | grep -E '^option[[:space:]]+check_signature([[:space:]]|$)'
     unsquashfs -d "$base/inspect" "$base/root.sqfs" usr/libexec/lucky usr/share/openclash/ui etc/init.d/lucky etc/openclash usr/sbin/haproxy etc/hotplug.d/net/95-ax6000-wifi-steering usr/libexec/platform/packet-steering.sh
     local check="$base/inspect"
     echo "$LUCKY_EXE_SHA  $check/usr/libexec/lucky/lucky" | sha256sum -c -
